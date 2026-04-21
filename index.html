@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>imgResize — Bulk Image Resizer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root {
+  --bg: #0e0e10;
+  --surface: #18181c;
+  --surface2: #1f1f24;
+  --surface3: #27272d;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.12);
+  --text: #f0eff5;
+  --text2: #9d9ba8;
+  --text3: #5c5a66;
+  --accent: #9b8cff;
+  --accent2: #6c5ce7;
+  --accent-glow: rgba(155,140,255,0.15);
+  --green: #4ade80;
+  --green-bg: rgba(74,222,128,0.1);
+  --amber: #fbbf24;
+  --amber-bg: rgba(251,191,36,0.1);
+  --red: #f87171;
+  --r: 10px;
+  --r-sm: 6px;
+  --font: 'DM Sans', sans-serif;
+  --mono: 'DM Mono', monospace;
+  --trans: all 0.18s cubic-bezier(.4,0,.2,1);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 14px; }
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--surface3); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--border2); }
+
+/* ── Focus state for accessibility ── */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ── Layout ── */
+.shell {
+  display: grid;
+  grid-template-rows: 52px 1fr;
+  height: 100vh;
+  max-height: 100vh;
+  overflow: hidden;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  gap: 12px;
+  flex-shrink: 0;
+}
+.logo {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  white-space: nowrap;
+}
+.logo em { color: var(--accent); font-style: normal; }
+.top-stats {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+.top-stat {
+  font-size: 12px;
+  color: var(--text2);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.top-stat strong { color: var(--text); font-weight: 500; }
+.badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  background: var(--accent-glow);
+  color: var(--accent);
+  border: 1px solid rgba(155,140,255,0.25);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.top-right { display: flex; align-items: center; gap: 8px; }
+.clear-btn {
+  font-size: 12px;
+  color: var(--text3);
+  cursor: pointer;
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: transparent;
+  transition: var(--trans);
+  font-family: var(--font);
+}
+.clear-btn:hover { color: var(--red); border-color: var(--red); }
+
+.workspace {
+  display: grid;
+  /* MODIFIED: Right panel is now wider */
+  grid-template-columns: 1fr 320px;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ── Left column: Redesigned Layout ── */
+.left-col {
+  /* MODIFIED: This is now the container for the image list and preview */
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  overflow: hidden;
+  border-right: 1px solid var(--border);
+}
+
+/* NEW: Image List Container */
+.image-list-container {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+.image-list-header {
+  padding: 10px;
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--border);
+}
+.list-header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.list-header-label { font-size: 11px; font-weight: 500; color: var(--text3); text-transform: uppercase; letter-spacing: .06em; }
+.select-all-btn {
+  font-size: 11px; color: var(--text2); cursor: pointer;
+  padding: 2px 7px; border-radius: 4px; border: 1px solid transparent; background: transparent;
+  transition: var(--trans); font-family: var(--font);
+}
+.select-all-btn:hover { color: var(--text); background: var(--surface3); border-color: var(--border2); }
+.add-more-btn {
+  width: 100%;
+  border: 1.5px dashed var(--border2);
+  border-radius: var(--r-sm);
+  padding: 7px 12px;
+  cursor: pointer;
+  transition: var(--trans);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font);
+  font-size: 12px;
+  color: var(--text2);
+  background: transparent;
+}
+.add-more-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-glow); }
+.add-more-btn input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.add-more-btn svg { width: 14px; height: 14px; }
+
+/* NEW: Image List Grid */
+.image-list-grid {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.list-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  cursor: pointer;
+  transition: background-color 0.15s;
+  animation: fadeIn 0.3s ease-out;
+}
+@keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+.list-item:hover { background-color: var(--surface2); }
+.list-item.active {
+  background-color: var(--accent-glow);
+  border-color: var(--accent);
+}
+.list-item-thumb {
+  width: 44px; height: 44px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  background: var(--surface3);
+  overflow: hidden;
+}
+.list-item-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.list-item-info { flex: 1; min-width: 0; }
+.list-item-name {
+  font-size: 12px; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin-bottom: 2px;
+}
+.list-item-dims { font-size: 10px; color: var(--text2); font-family: var(--mono); }
+.list-item-check {
+  width: 18px; height: 18px;
+  border-radius: 4px;
+  border: 1.5px solid var(--border2);
+  background: var(--surface3);
+  cursor: pointer;
+  transition: var(--trans);
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.list-item.selected .list-item-check { background: var(--accent); border-color: var(--accent); }
+.list-item-check::after { content: '✓'; font-size: 10px; color: #fff; opacity: 0; }
+.list-item.selected .list-item-check::after { opacity: 1; }
+
+/* NEW: Large Empty Drop Zone */
+.image-list-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  position: relative;
+}
+.drop-target {
+  width: 100%; height: 100%;
+  border: 2px dashed var(--border2);
+  border-radius: var(--r);
+  cursor: pointer;
+  transition: var(--trans);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--text3);
+}
+.drop-target:hover, .drop-target.dragover {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+  color: var(--accent);
+}
+.drop-target svg { width: 36px; height: 36px; stroke: currentColor; }
+.drop-target p { font-size: 13px; font-weight: 500; }
+.drop-target span { font-size: 11px; }
+.drop-target input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+
+
+/* Preview — MODIFIED to fill its new container */
+.preview-container {
+  flex: 1;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  position: relative;
+  background: var(--bg);
+}
+#previewCanvas {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  cursor: grab;
+  display: block;
+  touch-action: none;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+}
+#previewCanvas:active { cursor: grabbing; }
+
+.preview-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  color: var(--text3);
+}
+.preview-empty svg { width: 40px; height: 40px; stroke: var(--text3); fill: none; stroke-width: 1; }
+.preview-empty p { font-size: 13px; }
+/* MODIFIED: Preview info is now more detailed */
+.preview-info {
+  position: absolute; top: 24px; left: 50%; transform: translateX(-50%);
+  background: rgba(14,14,16, 0.7); backdrop-filter: blur(5px);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm); padding: 5px 12px; font-size: 11px;
+  color: var(--text2); font-family: var(--mono); white-space: nowrap;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.preview-info-name {
+  color: var(--text);
+  font-weight: 500;
+  font-family: var(--font);
+  font-size: 12px;
+}
+.preview-info-dims { letter-spacing: 0.5px; }
+
+.nudge-pad {
+  position: absolute; bottom: 20px; right: 24px;
+  display: grid; grid-template-columns: 28px 28px 28px; grid-template-rows: 28px 28px 28px; gap: 2px;
+  background: rgba(24,24,28,0.7); backdrop-filter: blur(4px);
+  padding: 4px; border-radius: var(--r); border: 1px solid var(--border);
+}
+.nudge-btn {
+  width: 28px; height: 28px; border-radius: 5px;
+  background: transparent; border: 1px solid transparent;
+  color: var(--text2); font-size: 10px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: var(--trans); user-select: none;
+}
+.nudge-btn:hover { background: var(--surface3); color: var(--text); }
+.nudge-btn:active { transform: scale(0.92); }
+
+/* ── Right panel ── */
+.right-panel {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 16px;
+  gap: 12px;
+  background: var(--surface);
+}
+.panel-card {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 14px;
+}
+.panel-label {
+  font-size: 10px; font-weight: 500; color: var(--text3);
+  text-transform: uppercase; letter-spacing: .08em; margin-bottom: 12px;
+}
+
+/* NEW: Smart banner is now a card in the right panel */
+.smart-banner {
+  padding: 0;
+  background: var(--accent-glow);
+  border: 1px solid rgba(155,140,255,0.2);
+  display: none;
+}
+.smart-banner.visible { display: block; }
+.smart-top { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
+.smart-dot { width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; color: var(--accent); margin-top: 2px; flex-shrink: 0; font-family: var(--mono); }
+.smart-text { font-size: 12px; color: var(--text2); line-height: 1.55; }
+.smart-text strong { color: var(--accent); font-weight: 500; }
+.smart-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.smart-apply {
+  font-size: 11px; padding: 4px 10px; border-radius: 20px;
+  background: var(--accent); color: #fff; border: none;
+  cursor: pointer; font-family: var(--font); font-weight: 500;
+  transition: var(--trans);
+}
+.smart-apply:hover { background: var(--accent2); }
+.smart-dismiss {
+  font-size: 11px; padding: 4px 10px; border-radius: 20px;
+  background: transparent; color: var(--text2); border: 1px solid var(--border2);
+  cursor: pointer; font-family: var(--font); transition: var(--trans);
+}
+.smart-dismiss:hover { color: var(--text); }
+
+
+/* Segmented controls */
+.seg { display: flex; background: var(--surface3); border-radius: var(--r-sm); padding: 2px; gap: 2px; }
+.seg-btn { flex: 1; padding: 6px 4px; font-size: 12px; font-weight: 400; border: none; background: transparent; color: var(--text2); border-radius: 5px; cursor: pointer; font-family: var(--font); transition: var(--trans); text-align: center; }
+.seg-btn.on { background: var(--surface); color: var(--text); font-weight: 500; box-shadow: 0 1px 3px rgba(0,0,0,0.4); }
+.mode-desc { font-size: 11px; color: var(--text3); margin-top: 8px; line-height: 1.5; }
+
+/* Dim inputs */
+.dim-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.dim-row:last-of-type { margin-bottom: 0; }
+.dim-label { font-size: 11px; color: var(--text2); width: 38px; flex-shrink: 0; }
+.dim-input { flex: 1; padding: 6px 8px; background: var(--surface3); border: 1px solid var(--border); color: var(--text); border-radius: var(--r-sm); font-size: 12px; font-family: var(--mono); outline: none; min-width: 0; transition: var(--trans); }
+.dim-input:focus { border-color: var(--accent); }
+.unit-seg { display: flex; background: var(--surface3); border-radius: var(--r-sm); padding: 2px; gap: 1px; flex-shrink: 0; border: 1px solid var(--border); }
+.unit-btn { padding: 4px 7px; font-size: 11px; border: none; background: transparent; color: var(--text2); border-radius: 4px; cursor: pointer; font-family: var(--font); transition: var(--trans); }
+.unit-btn.on { background: var(--surface); color: var(--text); font-weight: 500; }
+.lock-btn { width: 26px; height: 26px; border-radius: var(--r-sm); border: 1px solid var(--border); background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: var(--trans); flex-shrink: 0; }
+.lock-btn.locked { border-color: var(--accent); background: var(--accent-glow); }
+.lock-btn svg { width: 12px; height: 12px; stroke: var(--text2); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.lock-btn.locked svg { stroke: var(--accent); }
+.dim-presets { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.dim-preset { font-size: 10px; padding: 3px 7px; border-radius: 20px; border: 1px solid var(--border); background: transparent; color: var(--text3); cursor: pointer; font-family: var(--mono); transition: var(--trans); }
+.dim-preset:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-glow); }
+
+/* BG Color */
+.color-row { display: flex; align-items: center; gap: 8px; }
+.color-swatch { width: 28px; height: 28px; border-radius: var(--r-sm); border: 1px solid var(--border2); cursor: pointer; flex-shrink: 0; position: relative; overflow: hidden; }
+.color-swatch input[type=color] { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); border: none; padding: 0; cursor: pointer; opacity: 0; }
+.color-hex { flex: 1; padding: 6px 8px; background: var(--surface3); border: 1px solid var(--border); color: var(--text); border-radius: var(--r-sm); font-size: 12px; font-family: var(--mono); outline: none; min-width: 0; transition: var(--trans); }
+.color-hex:focus { border-color: var(--accent); }
+.color-presets { display: flex; gap: 5px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+.preset-swatch { width: 22px; height: 22px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: var(--trans); position: relative; }
+.preset-swatch.on { border-color: var(--accent); }
+.preset-swatch.transparent-swatch { background-image: repeating-conic-gradient(var(--surface3) 0% 25%, var(--bg) 0% 50%); background-size: 10px 10px; border-color: var(--border2) !important; }
+.preset-swatch.transparent-swatch.on { border-color: var(--accent) !important; }
+
+/* Format */
+.fmt-row { display: flex; gap: 6px; }
+.fmt-btn { flex: 1; padding: 7px 4px; font-size: 12px; text-align: center; cursor: pointer; border: 1px solid var(--border); border-radius: var(--r-sm); background: transparent; color: var(--text2); font-family: var(--font); transition: var(--trans); }
+.fmt-btn.on { background: var(--surface3); color: var(--text); border-color: var(--border2); font-weight: 500; }
+.qual-row { margin-top: 8px; }
+.qual-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--text3); margin-bottom: 4px; }
+input[type=range] { -webkit-appearance: none; width: 100%; height: 3px; background: var(--surface3); border-radius: 2px; outline: none; cursor: pointer; border: none; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); cursor: pointer; border: 2px solid var(--surface2); }
+input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); cursor: pointer; border: 2px solid var(--surface2); }
+
+/* Scope */
+.scope-row { display: flex; gap: 6px; }
+.scope-btn { flex: 1; padding: 7px 6px; font-size: 11px; text-align: center; cursor: pointer; border: 1px solid var(--border); border-radius: var(--r-sm); background: transparent; color: var(--text2); font-family: var(--font); transition: var(--trans); line-height: 1.4; }
+.scope-btn.on { background: var(--accent-glow); color: var(--accent); border-color: rgba(155,140,255,0.3); }
+.mixed-tag { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; padding: 2px 7px; border-radius: 20px; background: var(--amber-bg); color: var(--amber); border: 1px solid rgba(251,191,36,0.25); margin-bottom: 8px; }
+.mixed-tag svg { width: 10px; height: 10px; stroke: var(--amber); fill: none; stroke-width: 2; }
+
+/* Download button */
+.dl-btn {
+  width: 100%; padding: 11px; font-size: 13px; font-weight: 500;
+  border-radius: var(--r); border: none;
+  background: var(--accent); color: #fff; cursor: pointer;
+  font-family: var(--font); transition: var(--trans); letter-spacing: -0.01em;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.dl-btn:hover { background: var(--accent2); }
+.dl-btn:active { transform: scale(0.98); }
+.dl-btn:disabled { background: var(--surface3); color: var(--text3); cursor: not-allowed; transform: none; }
+.dl-hint { font-size: 10px; color: var(--text3); text-align: center; margin-top: 4px; }
+/* NEW: Spinner for download button */
+.dl-spinner {
+  width: 16px; height: 16px;
+  border: 2px solid rgba(255,255,255,0.2);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+
+/* Progress overlay */
+.progress-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 100; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+.progress-overlay.show { opacity: 1; pointer-events: all; }
+.progress-card { background: var(--surface); border: 1px solid var(--border2); border-radius: var(--r); padding: 28px 32px; text-align: center; min-width: 280px; }
+.progress-title { font-size: 15px; font-weight: 500; margin-bottom: 6px; }
+.progress-sub { font-size: 12px; color: var(--text2); margin-bottom: 20px; }
+.progress-bar-track { height: 4px; background: var(--surface3); border-radius: 2px; overflow: hidden; }
+.progress-bar-fill { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.15s ease; width: 0; }
+.progress-count { font-size: 11px; color: var(--text3); margin-top: 8px; font-family: var(--mono); }
+
+/* Responsive */
+@media (max-width: 900px) {
+  .workspace { grid-template-columns: 1fr; }
+  .left-col { grid-template-columns: 1fr; grid-template-rows: 200px 1fr; border-right: none; }
+  .right-panel { border-top: 1px solid var(--border); overflow-y: visible; }
+  .shell { grid-template-rows: 52px auto; height: auto; max-height: none; overflow-y: auto; }
+  .top-stats { display: none; }
+  .nudge-pad { display: none; }
+}
+@media (max-width: 480px) {
+  .topbar { padding: 0 14px; }
+  .right-panel, .preview-container { padding: 12px; }
+}
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <!-- Topbar -->
+  <header class="topbar">
+    <div class="logo">img<em>Resize</em></div>
+    <div class="top-stats">
+      <div class="top-stat"><strong id="tb-count">0</strong> images</div>
+      <div class="top-stat"><strong id="tb-size">—</strong> total</div>
+      <div class="badge" id="smart-badge" style="display:none">✦ Smart suggestion ready</div>
+    </div>
+    <div class="top-right">
+      <button class="clear-btn" onclick="clearAll()">Clear all</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Left col -->
+    <div class="left-col">
+      
+      <!-- NEW: Image List Pane -->
+      <div class="image-list-container" id="imageListContainer">
+        <!-- Filled by JS -->
+      </div>
+      
+      <!-- Preview Pane -->
+      <div class="preview-container" id="previewContainer">
+        <div class="preview-empty" id="previewEmpty">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          <p>Select an image to preview</p>
+        </div>
+        <canvas id="previewCanvas" style="display:none;"></canvas>
+        <div class="preview-info" id="previewInfo" style="display:none;"></div>
+        <div class="nudge-pad" id="nudgePad" style="display:none;">
+            <div></div><div class="nudge-btn" onclick="nudge(0,-4)">▲</div><div></div>
+            <div class="nudge-btn" onclick="nudge(-4,0)">◀</div><div class="nudge-btn" style="font-size:9px;color:var(--text3)">pos</div><div class="nudge-btn" onclick="nudge(4,0)">▶</div>
+            <div></div><div class="nudge-btn" onclick="nudge(0,4)">▼</div><div></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right panel -->
+    <div class="right-panel">
+      <!-- NEW: Smart banner moved here -->
+      <div class="panel-card smart-banner" id="smartBanner">
+        <div class="smart-top">
+          <div class="smart-dot">✦</div>
+          <div class="smart-text" id="smartText"></div>
+        </div>
+        <div class="smart-actions">
+          <button class="smart-apply" onclick="applySmartSuggestion()">Apply suggestion</button>
+          <button class="smart-dismiss" onclick="dismissSmart()">Dismiss</button>
+        </div>
+      </div>
+
+      <!-- Mode -->
+      <div class="panel-card">
+        <div class="panel-label">Resize mode</div>
+        <div class="seg" id="modeSeg">
+          <button class="seg-btn" onclick="setMode('fit',this)">Fit</button>
+          <button class="seg-btn on" onclick="setMode('contain',this)">Contain</button>
+          <button class="seg-btn" onclick="setMode('stretch',this)">Stretch</button>
+        </div>
+        <div class="mode-desc" id="modeDesc">Fits fully inside frame — keeps aspect ratio, fills gaps with background color.</div>
+      </div>
+
+      <!-- Dimensions -->
+      <div class="panel-card">
+        <div class="panel-label">Dimensions</div>
+        <div class="dim-row">
+          <span class="dim-label">Width</span>
+          <input class="dim-input" type="number" id="wInput" value="1200" min="1" max="8000" oninput="onDimInput('w')">
+          <div class="unit-seg">
+            <button class="unit-btn on" id="unit-px" onclick="setUnit('px')">px</button>
+            <button class="unit-btn" id="unit-pct" onclick="setUnit('%')">%</button>
+          </div>
+        </div>
+        <div class="dim-row">
+          <span class="dim-label">Height</span>
+          <input class="dim-input" type="number" id="hInput" value="900" min="1" max="8000" oninput="onDimInput('h')">
+          <div class="lock-btn locked" id="lockBtn" onclick="toggleLock()">
+            <svg id="lockIcon" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+          </div>
+        </div>
+        <div class="dim-presets" id="dimPresets">
+          <button class="dim-preset" onclick="setDims(1920,1080)">1920×1080</button>
+          <button class="dim-preset" onclick="setDims(1080,1080)">1080×1080</button>
+          <button class="dim-preset" onclick="setDims(1280,720)">1280×720</button>
+          <button class="dim-preset" onclick="setDims(800,600)">800×600</button>
+          <button class="dim-preset" onclick="setDims(400,400)">400×400</button>
+        </div>
+      </div>
+
+      <!-- Background -->
+      <div class="panel-card">
+        <div class="panel-label">Background color</div>
+        <div class="color-row">
+          <div class="color-swatch" id="bgSwatch" style="background:#1a1a1a">
+            <input type="color" id="colorPicker" value="#1a1a1a" oninput="setBgColor(this.value)">
+          </div>
+          <input class="color-hex" type="text" id="bgHex" value="#1a1a1a" oninput="setBgFromHex(this.value)" maxlength="9">
+        </div>
+        <div class="color-presets">
+          <div class="preset-swatch" style="background:#ffffff" onclick="setBgColor('#ffffff')" title="white"></div>
+          <div class="preset-swatch" style="background:#000000" onclick="setBgColor('#000000')" title="black"></div>
+          <div class="preset-swatch on" style="background:#1a1a1a" onclick="setBgColor('#1a1a1a')" title="near-black"></div>
+          <div class="preset-swatch" style="background:#f5f5f0" onclick="setBgColor('#f5f5f0')" title="warm white"></div>
+          <div class="preset-swatch transparent-swatch" onclick="setBgColor('transparent')" title="transparent (PNG/WebP only)"></div>
+        </div>
+      </div>
+
+      <!-- Format -->
+      <div class="panel-card">
+        <div class="panel-label">Output format</div>
+        <div class="fmt-row">
+          <button class="fmt-btn" onclick="setFmt('image/jpeg','jpg',this)">jpg</button>
+          <button class="fmt-btn on" onclick="setFmt('image/png','png',this)">png</button>
+          <button class="fmt-btn" onclick="setFmt('image/webp','webp',this)">webp</button>
+        </div>
+        <div class="qual-row" id="qualRow" style="display:none">
+          <div class="qual-label"><span>Quality</span><span id="qualVal">85%</span></div>
+          <input type="range" min="10" max="100" step="1" value="85" id="qualSlider"
+            oninput="document.getElementById('qualVal').textContent=this.value+'%'">
+        </div>
+      </div>
+
+      <!-- Scope -->
+      <div class="panel-card" id="scopeCard" style="display:none">
+        <div class="panel-label">Apply settings to</div>
+        <div class="mixed-tag">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          Mixed sizes detected
+        </div>
+        <div class="scope-row">
+          <button class="scope-btn" id="scope-similar" onclick="setScope('similar')">Similar sizes only<br><span id="scopeSimilarLabel" style="font-size:10px;opacity:.7"></span></button>
+          <button class="scope-btn on" id="scope-all" onclick="setScope('all')">All images</button>
+        </div>
+      </div>
+
+      <!-- Spacer -->
+      <div style="flex:1;min-height:8px"></div>
+
+      <!-- Download -->
+      <button class="dl-btn" id="dlBtn" onclick="startResize()" disabled>
+        <span id="dlBtnText">Select images to begin</span>
+      </button>
+      <div class="dl-hint" id="dlHint"></div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Progress overlay -->
+<div class="progress-overlay" id="progressOverlay">
+  <div class="progress-card">
+    <div class="progress-title">Resizing images…</div>
+    <div class="progress-sub" id="progSub">Processing 0 of 0</div>
+    <div class="progress-bar-track"><div class="progress-bar-fill" id="progBar"></div></div>
+    <div class="progress-count" id="progCount">0%</div>
+  </div>
+</div>
+
+<script>
+/* ── State ── */
+const state = {
+  images: [],       // {id, file, img, dataUrl, w, h, name}
+  activeId: null,
+  selectedIds: new Set(),
+  mode: 'contain',
+  unit: 'px',
+  wPx: 1200, hPx: 900,
+  wPct: 100, hPct: 100,
+  locked: true,
+  aspectRatio: 4/3,
+  bgColor: '#1a1a1a',
+  fmtMime: 'image/png',
+  fmtExt: 'png',
+  quality: 85,
+  scope: 'all',
+  smartApplied: false,
+  imgOffsetX: 0, imgOffsetY: 0,
+};
+
+let idCounter = 0;
+const MAX = 50;
+
+/* ── File handling ── */
+function handleFiles(files) {
+  const arr = Array.from(files).filter(f => f.type.match(/image\/(jpeg|png|webp)/));
+  if (state.images.length + arr.length > MAX) {
+      alert(`You can only upload a maximum of ${MAX} images. Please clear some or start over.`);
+      return;
+  }
+  arr.forEach(loadFile);
+}
+
+function loadFile(file) {
+  const id = ++idCounter;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = new Image();
+    img.onload = () => {
+      state.images.push({ id, file, img, dataUrl: e.target.result, w: img.naturalWidth, h: img.naturalHeight, name: file.name });
+      state.selectedIds.add(id); // Auto-select new images
+      if (!state.activeId) { state.activeId = id; }
+      updateAll();
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ── Drag & drop ── */
+// MODIFIED: D&D listeners are attached dynamically in updateImageList
+function setupDragDrop(target) {
+    target.addEventListener('dragover', e => { e.preventDefault(); target.classList.add('dragover'); });
+    target.addEventListener('dragleave', () => target.classList.remove('dragover'));
+    target.addEventListener('drop', e => { e.preventDefault(); target.classList.remove('dragover'); handleFiles(e.dataTransfer.files); });
+}
+
+/* ── Render Image List ── */
+// MODIFIED: This function replaces the old updateThumbs
+function updateImageList() {
+  const container = document.getElementById('imageListContainer');
+  container.innerHTML = ''; // Clear previous content
+
+  if (state.images.length === 0) {
+    const emptyHTML = `
+      <div class="image-list-empty">
+        <div class="drop-target" id="dropTarget">
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple onchange="handleFiles(this.files)">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+          <p>Drop images here</p>
+          <span>or click to browse</span>
+        </div>
+      </div>
+    `;
+    container.innerHTML = emptyHTML;
+    setupDragDrop(document.getElementById('dropTarget'));
+    return;
+  }
+  
+  const headerHTML = `
+    <div class="image-list-header">
+      <div class="list-header-top">
+        <span class="list-header-label">${state.images.length} images</span>
+        <button class="select-all-btn" id="selectAllBtn" onclick="selectAll()"></button>
+      </div>
+      <button class="add-more-btn">
+        <input type="file" accept="image/jpeg,image/png,image/webp" multiple onchange="handleFiles(this.files)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        Add more...
+      </button>
+    </div>
+  `;
+  
+  const grid = document.createElement('div');
+  grid.className = 'image-list-grid';
+
+  state.images.forEach(img => {
+    const d = document.createElement('div');
+    d.className = 'list-item' + (state.activeId === img.id ? ' active' : '') + (state.selectedIds.has(img.id) ? ' selected' : '');
+    d.innerHTML = `
+      <div class="list-item-thumb"><img src="${img.dataUrl}" alt=""></div>
+      <div class="list-item-info">
+        <div class="list-item-name">${img.name}</div>
+        <div class="list-item-dims">${img.w}×${img.h}</div>
+      </div>
+      <div class="list-item-check"></div>
+    `;
+    d.addEventListener('click', e => {
+        if (e.target.classList.contains('list-item-check')) {
+            toggleSelect(img.id);
+        } else {
+            setActive(img.id);
+        }
+    });
+    grid.appendChild(d);
+  });
+  
+  container.innerHTML = headerHTML;
+  container.appendChild(grid);
+  setupDragDrop(container);
+  
+  // Update select all button text
+  const selectAllBtn = document.getElementById('selectAllBtn');
+  if (selectAllBtn) {
+    selectAllBtn.textContent = state.selectedIds.size === state.images.length ? 'Deselect All' : 'Select All';
+  }
+}
+
+
+function setActive(id) {
+  if (state.activeId === id) return;
+  state.activeId = id;
+  state.imgOffsetX = 0; state.imgOffsetY = 0;
+  updateImageList();
+  renderPreview();
+}
+
+function toggleSelect(id) {
+  if (state.selectedIds.has(id)) {
+    // Prevent de-selecting the last item
+    if (state.selectedIds.size > 1) {
+        state.selectedIds.delete(id);
+    }
+  } else {
+    state.selectedIds.add(id);
+  }
+  updateImageList();
+  updateStats();
+}
+
+function selectAll() {
+  if (state.selectedIds.size === state.images.length) {
+    const activeIdExists = state.selectedIds.has(state.activeId);
+    state.selectedIds.clear();
+    // Keep active image selected
+    if (activeIdExists && state.activeId) {
+        state.selectedIds.add(state.activeId);
+    }
+  } else {
+    state.images.forEach(i => state.selectedIds.add(i.id));
+  }
+  updateImageList();
+  updateStats();
+}
+
+function removeImg(id, e) {
+  e.stopPropagation();
+  state.images = state.images.filter(i => i.id !== id);
+  state.selectedIds.delete(id);
+  if (state.activeId === id) {
+      state.activeId = state.selectedIds.values().next().value || state.images[0]?.id || null;
+  }
+  updateAll();
+}
+
+function clearAll() {
+  state.images = []; state.activeId = null; state.selectedIds.clear();
+  updateAll();
+}
+
+/* ── Stats ── */
+function updateStats() {
+  const n = state.images.length;
+  const sel_n = state.selectedIds.size;
+  document.getElementById('tb-count').textContent = n;
+  
+  const total = state.images.reduce((s, i) => s + i.file.size, 0);
+  document.getElementById('tb-size').textContent = fmtBytes(total);
+
+  const dlBtn = document.getElementById('dlBtn');
+  const dlBtnText = document.getElementById('dlBtnText');
+  const dlHint = document.getElementById('dlHint');
+
+  dlBtn.disabled = sel_n === 0;
+
+  if (sel_n === 0) {
+      dlBtnText.textContent = n > 0 ? 'Select images to resize' : 'Upload images to begin';
+      dlHint.textContent = '';
+  } else {
+      dlBtnText.textContent = `Resize & Download ${sel_n} Image${sel_n > 1 ? 's' : ''}`;
+      dlHint.textContent = sel_n > 4 ? `${sel_n} images will be downloaded as a ZIP file.` : '';
+  }
+}
+
+function fmtBytes(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1024 * 1024) return Math.round(b / 1024) + ' KB';
+  return (b / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+/* ── Smart suggestion ── */
+function runSmartAnalysis() {
+  const banner = document.getElementById('smartBanner');
+  const badge = document.getElementById('smart-badge');
+  const scopeCard = document.getElementById('scopeCard');
+
+  if (state.images.length < 2 || state.smartApplied) { 
+    banner.classList.remove('visible');
+    badge.style.display = 'none';
+    scopeCard.style.display = 'none';
+    return; 
+  }
+  
+  const dims = state.images.map(i => i.w + 'x' + i.h);
+  const freq = {};
+  dims.forEach(d => freq[d] = (freq[d] || 0) + 1);
+  const uniqueDims = Object.keys(freq);
+  const hasMixed = uniqueDims.length > 1;
+
+  const dominantDim = Object.entries(freq).sort((a,b) => b[1]-a[1])[0];
+  const similarCount = dominantDim[1];
+  const diffCount = state.images.length - similarCount;
+  
+  let suggestMode = 'contain';
+  let reason = '';
+
+  if (hasMixed) {
+    reason = `You have <strong>mixed image sizes</strong>. The <strong>Contain</strong> mode with a solid background is recommended to prevent unwanted cropping and ensure all images fit perfectly.`;
+    state._smartMode = 'contain';
+    state._smartBg = '#000000';
+  } else {
+    const ar = state.images[0].w / state.images[0].h;
+    if (Math.abs(ar - 1) < 0.05) { 
+      reason = 'Your images are square. The <strong>Fit</strong> mode is ideal for scaling them without adding background bars.';
+      state._smartMode = 'fit';
+      state._smartBg = '#1a1a1a';
+    } else {
+       banner.classList.remove('visible'); badge.style.display = 'none'; return;
+    }
+  }
+
+  if (hasMixed && similarCount > 1 && diffCount > 0) {
+    scopeCard.style.display = 'block';
+    document.getElementById('scopeSimilarLabel').textContent = `${dominantDim[0]} (${similarCount} images)`;
+  } else {
+    scopeCard.style.display = 'none';
+  }
+  
+  document.getElementById('smartText').innerHTML = reason;
+  banner.classList.add('visible');
+  badge.style.display = 'flex';
+}
+
+function applySmartSuggestion() {
+  if (state._smartMode) setModeByName(state._smartMode);
+  if (state._smartBg) setBgColor(state._smartBg);
+  dismissSmart(true);
+}
+
+function dismissSmart(applied = false) {
+  document.getElementById('smartBanner').classList.remove('visible');
+  document.getElementById('smart-badge').style.display = 'none';
+  if(applied) state.smartApplied = true;
+}
+
+/* ── Mode ── */
+const modeDescs = {
+  fit: 'Scales to fill the frame — may crop edges to avoid letterboxing.',
+  contain: 'Fits fully inside frame — keeps aspect ratio, fills gaps with background color.',
+  stretch: 'Forces exact dimensions — may distort the image.'
+};
+function setMode(m, btn) { state.mode = m; document.querySelectorAll('#modeSeg .seg-btn').forEach(b => b.classList.remove('on')); btn.classList.add('on'); document.getElementById('modeDesc').textContent = modeDescs[m]; renderPreview(); }
+function setModeByName(m) { state.mode = m; document.querySelectorAll('#modeSeg .seg-btn').forEach((b) => { b.classList.remove('on'); if(b.textContent.toLowerCase() === m) b.classList.add('on'); }); document.getElementById('modeDesc').textContent = modeDescs[m]; renderPreview(); }
+
+/* ── Dimensions ── */
+function getTargetW() { if (state.unit === 'px') return state.wPx; const active = state.images.find(i => i.id === state.activeId); if (!active) return Math.round(state.images[0]?.w * state.wPct / 100 || 1200); return Math.round(active.w * state.wPct / 100); }
+function getTargetH() { if (state.unit === 'px') return state.hPx; const active = state.images.find(i => i.id === state.activeId); if (!active) return Math.round(state.images[0]?.h * state.hPct / 100 || 900); return Math.round(active.h * state.hPct / 100); }
+function onDimInput(axis) { const wv = parseInt(document.getElementById('wInput').value) || 1; const hv = parseInt(document.getElementById('hInput').value) || 1; if (state.unit === 'px') { if (axis === 'w') { state.wPx = wv; if (state.locked) { state.hPx = Math.round(wv / state.aspectRatio); document.getElementById('hInput').value = state.hPx; } } else { state.hPx = hv; if (state.locked) { state.wPx = Math.round(hv * state.aspectRatio); document.getElementById('wInput').value = state.wPx; } } } else { if (axis === 'w') { state.wPct = wv; if (state.locked) { state.hPct = wv; document.getElementById('hInput').value = wv; } } else { state.hPct = hv; if (state.locked) { state.wPct = hv; document.getElementById('wInput').value = hv; } } } renderPreview(); }
+function setUnit(u) { state.unit = u; document.getElementById('unit-px').classList.toggle('on', u === 'px'); document.getElementById('unit-pct').classList.toggle('on', u === '%'); document.getElementById('dimPresets').style.display = u === 'px' ? 'flex' : 'none'; if (u === 'px') { document.getElementById('wInput').value = state.wPx; document.getElementById('hInput').value = state.hPx; document.getElementById('wInput').max = 8000; document.getElementById('hInput').max = 8000; } else { document.getElementById('wInput').value = state.wPct; document.getElementById('hInput').value = state.hPct; document.getElementById('wInput').max = 500; document.getElementById('hInput').max = 500; } renderPreview(); }
+function setDims(w, h) { setUnit('px'); state.wPx = w; state.hPx = h; if(state.locked) state.aspectRatio = w / h; document.getElementById('wInput').value = w; document.getElementById('hInput').value = h; renderPreview(); }
+function toggleLock() { state.locked = !state.locked; const btn = document.getElementById('lockBtn'); btn.classList.toggle('locked', state.locked); const icon = document.getElementById('lockIcon'); icon.innerHTML = state.locked ? '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/>' : '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7c0-2 4-2 4 0"/>'; if (state.locked) { state.aspectRatio = getTargetW() / (getTargetH() || 1); } }
+
+/* ── Background ── */
+function setBgColor(c) { state.bgColor = c; const swatch = document.getElementById('bgSwatch'); if (c === 'transparent') { swatch.style.backgroundImage = 'repeating-conic-gradient(var(--surface3) 0% 25%, var(--bg) 0% 50%)'; swatch.style.backgroundSize = '10px 10px'; } else { swatch.style.backgroundImage = 'none'; swatch.style.backgroundColor = c; document.getElementById('colorPicker').value = c.length === 7 ? c : '#1a1a1a'; } document.getElementById('bgHex').value = c; document.querySelectorAll('.preset-swatch').forEach(el => el.classList.remove('on')); const newOn = Array.from(document.querySelectorAll('.preset-swatch')).find(el => el.getAttribute('onclick')?.includes(`'${c}'`)); if (newOn) newOn.classList.add('on'); renderPreview(); }
+function setBgFromHex(v) { if (/^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/.test(v) || v === 'transparent') { setBgColor(v); } }
+
+/* ── Format & Scope ── */
+function setFmt(mime, ext, btn) { state.fmtMime = mime; state.fmtExt = ext; document.querySelectorAll('.fmt-btn').forEach(b => b.classList.remove('on')); btn.classList.add('on'); document.getElementById('qualRow').style.display = mime !== 'image/png' ? 'block' : 'none'; }
+function setScope(s) { state.scope = s; document.getElementById('scope-similar').classList.toggle('on', s === 'similar'); document.getElementById('scope-all').classList.toggle('on', s === 'all'); }
+
+/* ── Canvas preview ── */
+function computeDrawRect(imgObj, tw, th) {
+    const sr = imgObj.w / imgObj.h;
+    const tr = tw / th;
+    let dx = 0, dy = 0, dw = tw, dh = th;
+
+    if (state.mode === 'contain') {
+        if (sr > tr) { dh = tw / sr; dy = (th - dh) / 2; } 
+        else { dw = th * sr; dx = (tw - dw) / 2; }
+    } else if (state.mode === 'fit') {
+        if (sr > tr) { dw = th * sr; dx = (tw - dw) / 2; } 
+        else { dh = tw / sr; dy = (th - dh) / 2; }
+    }
+    // For 'stretch', dx, dy, dw, dh are already correct.
+    
+    // Apply nudge
+    dx += state.imgOffsetX;
+    dy += state.imgOffsetY;
+
+    return { x: dx, y: dy, w: dw, h: dh };
+}
+function renderPreview() {
+  const canvas = document.getElementById('previewCanvas'),
+        empty = document.getElementById('previewEmpty'),
+        info = document.getElementById('previewInfo'),
+        nudge = document.getElementById('nudgePad'),
+        container = document.getElementById('previewContainer');
+
+  const imgObj = state.images.find(i => i.id === state.activeId);
+  if (!imgObj) { 
+    canvas.style.display = 'none'; info.style.display = 'none'; nudge.style.display = 'none';
+    empty.style.display = 'flex'; 
+    return;
+  }
+  
+  canvas.style.display = 'block'; info.style.display = 'flex'; nudge.style.display = 'grid';
+  empty.style.display = 'none';
+
+  const tw = getTargetW(), th = getTargetH();
+  
+  // Scale preview to fit display
+  const maxW = container.clientWidth - 32;
+  const maxH = container.clientHeight - 32;
+  const scale = Math.min(1, maxW / tw, maxH / th);
+  canvas.width = tw; canvas.height = th;
+  canvas.style.width = Math.round(tw * scale) + 'px';
+  canvas.style.height = Math.round(th * scale) + 'px';
+
+  const ctx = canvas.getContext('2d');
+  // Background
+  if (state.bgColor === 'transparent') {
+    ctx.clearRect(0, 0, tw, th);
+    const p = new Path2D("M0 10L10 0 M-2.5 2.5L2.5 -2.5 M7.5 12.5L12.5 7.5");
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = 1;
+    const pat = ctx.createPattern(Object.assign(document.createElement("canvas"), {width:10,height:10}), 'repeat');
+    pat.getContext('2d').stroke(p);
+    ctx.fillStyle = pat;
+    ctx.fillRect(0,0,tw,th);
+  } else {
+    ctx.fillStyle = state.bgColor;
+    ctx.fillRect(0, 0, tw, th);
+  }
+  // Draw image
+  const dr = computeDrawRect(imgObj, tw, th);
+  ctx.drawImage(imgObj.img, dr.x, dr.y, dr.w, dr.h);
+
+  info.innerHTML = `<div class="preview-info-name">${imgObj.name}</div><div class="preview-info-dims">${imgObj.w}×${imgObj.h} → ${tw}×${th} px</div>`;
+}
+
+/* ── Nudge, Drag & Keyboard ── */
+function nudge(dx, dy) { state.imgOffsetX += dx; state.imgOffsetY += dy; renderPreview(); }
+let dragging = false, lastX = 0, lastY = 0;
+const canvas = document.getElementById('previewCanvas');
+canvas.addEventListener('mousedown', e => { if (e.button !== 0) return; dragging = true; lastX = e.clientX; lastY = e.clientY; });
+document.addEventListener('mousemove', e => { if (!dragging) return; nudge((e.clientX - lastX)/ (canvas.clientWidth/canvas.width), (e.clientY - lastY)/(canvas.clientHeight/canvas.height)); lastX = e.clientX; lastY = e.clientY; });
+document.addEventListener('mouseup', () => dragging = false);
+canvas.addEventListener('touchstart', e => { dragging = true; lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; }, { passive: true });
+document.addEventListener('touchmove', e => { if (!dragging) return; nudge((e.touches[0].clientX - lastX)/ (canvas.clientWidth/canvas.width), (e.touches[0].clientY - lastY)/(canvas.clientHeight/canvas.height)); lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; }, { passive: true });
+document.addEventListener('touchend', () => dragging = false);
+document.addEventListener('keydown', e => {
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key) && state.activeId) {
+    if(document.activeElement.tagName === 'INPUT') return;
+    e.preventDefault();
+    const d = e.shiftKey ? 10 : 2;
+    if (e.key === 'ArrowUp') nudge(0, -d); else if (e.key === 'ArrowDown') nudge(0, d);
+    else if (e.key === 'ArrowLeft') nudge(-d, 0); else if (e.key === 'ArrowRight') nudge(d, 0);
+  }
+});
+
+/* ── Resize & Download ── */
+async function startResize() {
+  const imgsToProcess = state.images.filter(img => state.selectedIds.has(img.id));
+  if (imgsToProcess.length === 0) return;
+  
+  const dlBtn = document.getElementById('dlBtn');
+  const dlBtnText = document.getElementById('dlBtnText');
+  const originalText = dlBtnText.textContent;
+  dlBtn.disabled = true;
+  dlBtnText.innerHTML = '<div class="dl-spinner"></div><span>Processing...</span>';
+
+  await new Promise(res => setTimeout(res, 100)); // allow UI to update
+  
+  const overlay = document.getElementById('progressOverlay');
+  const bar = document.getElementById('progBar'), sub = document.getElementById('progSub'), cnt = document.getElementById('progCount');
+  overlay.classList.add('show');
+
+  const quality = parseInt(document.getElementById('qualSlider').value) / 100;
+  const results = [];
+
+  for (let i = 0; i < imgsToProcess.length; i++) {
+    const imgObj = imgsToProcess[i];
+    const tw = getTargetW(), th = getTargetH(); // Re-calc for % unit
+    await new Promise(res => setTimeout(res, 1)); // yield for UI
+
+    const c = document.createElement('canvas'); c.width = tw; c.height = th;
+    const ctx = c.getContext('2d');
+    if (state.bgColor === 'transparent' && state.fmtMime !== 'image/jpeg') { ctx.clearRect(0, 0, tw, th); } 
+    else { ctx.fillStyle = state.bgColor === 'transparent' ? '#000000' : state.bgColor; ctx.fillRect(0, 0, tw, th); }
+    
+    const dr = computeDrawRect(imgObj, tw, th);
+    ctx.drawImage(imgObj.img, dr.x, dr.y, dr.w, dr.h);
+    
+    const blob = await new Promise(r => c.toBlob(r, state.fmtMime, quality));
+    const baseName = imgObj.name.replace(/\.[^.]+$/, '');
+    results.push({ blob, name: `${baseName}_${tw}x${th}.${state.fmtExt}` });
+
+    const pct = Math.round((i + 1) / imgsToProcess.length * 100);
+    bar.style.width = pct + '%';
+    sub.textContent = `Processing ${i + 1} of ${imgsToProcess.length}`;
+    cnt.textContent = pct + '%';
+  }
+
+  // Download
+  if (imgsToProcess.length > 4) {
+    const zip = new JSZip();
+    results.forEach(r => zip.file(r.name, r.blob));
+    const zipBlob = await zip.generateAsync({ type: 'blob' });
+    downloadBlob(zipBlob, `imgResize_${imgsToProcess.length}_images.zip`);
+  } else {
+    for (const r of results) {
+      await new Promise(res => setTimeout(res, 80));
+      downloadBlob(r.blob, r.name);
+    }
+  }
+
+  overlay.classList.remove('show');
+  dlBtn.disabled = false;
+  dlBtnText.innerHTML = originalText;
+}
+
+function downloadBlob(blob, name) { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(() => URL.revokeObjectURL(url), 1000); }
+
+/* ── Update all & Init ── */
+function updateAll() {
+  updateImageList();
+  updateStats();
+  renderPreview();
+  runSmartAnalysis();
+}
+
+window.addEventListener('resize', renderPreview);
+updateAll();
+</script>
+</body>
+</html>
